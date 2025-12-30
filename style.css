@@ -1,0 +1,27 @@
+/* Main Background */
+.main {
+    background-color: #0e1117;
+}
+
+/* metric card styling */
+[data-testid="stMetricValue"] {
+    color: #00d4ff !important;
+    /* Large text in blue color */
+    font-size: 1.8rem !important;
+}
+
+[data-testid="stMetricLabel"] {
+    color: #ffffff !important;
+    /* Top label in white */
+}
+
+/* Card design */
+div[data-testid="column"] {
+    background: rgba(255, 255, 255, 0.05);
+    /* Slight transparency */
+    padding: 20px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    /* The border */
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
