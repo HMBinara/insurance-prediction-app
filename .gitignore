@@ -51,8 +51,9 @@ coverage.xml
 .env
 .env.*
 
-# Data / models (dont commit large/binary files)
-*.pkl
+# Data / models
+# *.pkl  <-- Commented out to allow committing the trained model for this demo
+# If your model is >100MB, consider using Git LFS
 *.joblib
 *.h5
 *.hdf5
