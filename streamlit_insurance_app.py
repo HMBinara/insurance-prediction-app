@@ -1,125 +1,137 @@
 import streamlit as st
 import pandas as pd
 import pickle
-import altair as alt
+import plotly.graph_objects as go
+import plotly.express as px
 import numpy as np
+import os
+import warnings
+from sklearn.exceptions import InconsistentVersionWarning
 
-# Load trained model
-MODEL_PATH = "insurace.pkl"
-with open(MODEL_PATH, "rb") as file:
-    model = pickle.load(file)
+warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
 
-st.set_page_config(page_title="Insurance Cost Predictor", layout="centered")
-st.title("🏥 Insurance Cost Prediction App")
-st.write("Enter your details below to estimate your insurance cost.")
+# Page configuration
+st.set_page_config(page_title="Insurance Predictor Pro", layout="wide", page_icon="🏥")
 
-# Region encoding
-region_map = {
-    "southwest": 0,
-    "southeast": 1,
-    "northwest": 2,
-    "northeast": 3
-}
+# --- CUSTOM CSS ---
+def load_css(file_name):
+    with open(file_name) as f:
+        st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
 
-# Form layout
-with st.form("insurance_form"):
-    col1, col2 = st.columns(2)
-    with col1:
-        age = st.number_input("Age", min_value=0, max_value=120, value=25)
-        sex = st.selectbox("Sex", ["male", "female"])
-        bmi = st.number_input("BMI", min_value=10.0, max_value=60.0, value=25.0)
-    with col2:
-        children = st.number_input("Number of Children", min_value=0, max_value=10, value=0)
-        smoker = st.selectbox("Smoker", ["yes", "no"])
-        region = st.selectbox("Region", list(region_map.keys()))
-    submit = st.form_submit_button("🔮 Predict")
+load_css("style.css")
 
-# Prediction and validation
-if submit:
-    if not (0 < age <= 120):
-        st.warning("⚠️ Please enter a realistic age between 1 and 120.")
-    elif not (10 <= bmi <= 60):
-        st.warning("⚠️ Please enter a realistic BMI between 10 and 60.")
+# --- MODEL LOADING ---
+MODEL_PATH = "insurance.pkl"
+
+@st.cache_resource # Model eka hama welema load wenna ona nathi wenna cache karanawa
+def load_model():
+    if not os.path.exists(MODEL_PATH):
+        return None, f"File '{MODEL_PATH}' not found."
+    try:
+        with open(MODEL_PATH, "rb") as file:
+            return pickle.load(file), None
+    except Exception as e:
+        return None, str(e)
+
+model, error_msg = load_model()
+
+# --- SIDEBAR INPUTS ---
+st.sidebar.header("📊 User Information")
+st.sidebar.markdown("Adjust your details to see real-time prediction.")
+
+region_map = {"southwest": 0, "southeast": 1, "northwest": 2, "northeast": 3}
+
+with st.sidebar:
+    age = st.slider("Age", 18, 100, 25)
+    sex = st.radio("Sex", ["male", "female"], horizontal=True)
+    bmi = st.slider("BMI", 10.0, 60.0, 25.0, step=0.1)
+    children = st.number_input("Children", 0, 10, 0)
+    smoker = st.selectbox("Smoker", ["no", "yes"])
+    region = st.selectbox("Region", list(region_map.keys()))
+    
+    st.markdown("---")
+    st.info("Developed by [HMBinara](https://github.com/HMBinara)")
+
+# --- MAIN PAGE ---
+st.title("🏥 Insurance Cost Prediction Dashboard")
+st.markdown("Enter your details in the sidebar to get an instant insurance premium estimate.")
+
+if model is None:
+    st.error(f"⚠️ Failed to load model: {error_msg}")
+else:
+    # Prepare Data
+    input_data = pd.DataFrame({
+        "age": [age],
+        "sex": [1 if sex == "male" else 0],
+        "bmi": [bmi],
+        "children": [children],
+        "smoker": [1 if smoker == "yes" else 0],
+        "region": [region_map[region]]
+    })
+
+    # Prediction
+    prediction = model.predict(input_data)[0]
+
+    # Calculate BMI Status
+    if bmi < 18.5:
+        bmi_status = "Underweight"
+    elif 18.5 <= bmi < 25:
+        bmi_status = "Normal"
+    elif 25 <= bmi < 30:
+        bmi_status = "Overweight"
     else:
-        # Encode input
-        input_data = pd.DataFrame({
-            "age": [age],
-            "sex": [1 if sex == "male" else 0],
-            "bmi": [bmi],
-            "children": [children],
-            "smoker": [1 if smoker == "yes" else 0],
-            "region": [region_map[region]]
-        })
+        bmi_status = "Obese"
 
-        try:
-            prediction = model.predict(input_data)[0]
-            st.success(f"💰 Estimated Insurance Cost: ${prediction:,.2f}")
+    # --- TOP METRICS ---
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("Estimated Annual Cost", f"${prediction:,.2f}")
+    with col2:
+        st.metric("BMI Status", bmi_status)
+    with col3:
+        st.metric("Smoker Surcharge", "Yes" if smoker == "yes" else "No")
 
-            # Save prediction & age to session state
-            st.session_state['prediction'] = prediction
-            st.session_state['age'] = age
+    st.markdown("---")
 
-        except Exception as e:
-            st.error(f"Prediction failed: {e}")
+    # --- PLOTLY VISUALIZATIONS ---
+    left_chart, right_chart = st.columns([1, 1])
 
-# -----------------------------
-# Show chart button
-# -----------------------------
-if 'prediction' in st.session_state:
-    if st.button("📊 Show Prediction Chart"):
-        prediction = st.session_state['prediction']
-        age = st.session_state['age']
+    with left_chart:
+        st.subheader("Cost Index Gauge")
+        # Plotly Gauge Chart
+        fig_gauge = go.Figure(go.Indicator(
+            mode = "gauge+number",
+            value = prediction,
+            domain = {'x': [0, 1], 'y': [0, 1]},
+            gauge = {
+                'axis': {'range': [None, 50000], 'tickwidth': 1},
+                'bar': {'color': "#2E86C1"},
+                'steps': [
+                    {'range': [0, 10000], 'color': "#D5F5E3"},
+                    {'range': [10000, 30000], 'color': "#FCF3CF"},
+                    {'range': [30000, 50000], 'color': "#FADBD8"}
+                ],
+                'threshold': {
+                    'line': {'color': "red", 'width': 4},
+                    'thickness': 0.75,
+                    'value': prediction
+                }
+            }
+        ))
+        fig_gauge.update_layout(height=350, margin=dict(l=20, r=20, t=40, b=20))
+        st.plotly_chart(fig_gauge, width="stretch")
 
-        # -----------------------------
-        # Simulated dataset for avg cost (replace with your real dataset)
-        # -----------------------------
-        ages = np.arange(18, 66)
-        # Example: random average cost
-        np.random.seed(42)
-        avg_cost = np.random.randint(4000, 20000, size=len(ages))
-        avg_data = pd.DataFrame({"age": ages, "avg_cost": avg_cost})
+    with right_chart:
+        st.subheader("Your Position vs Average")
+        # Simulated Comparison Chart
+        avg_ages = np.array([18, 25, 35, 45, 55, 65])
+        avg_costs = np.array([5000, 8000, 12000, 18000, 25000, 32000])
+        
+        fig_trend = px.line(x=avg_ages, y=avg_costs, labels={'x':'Age', 'y':'Avg Cost'}, markers=True)
+        fig_trend.add_scatter(x=[age], y=[prediction], mode='markers', 
+                             marker=dict(size=15, color='red'), name='You')
+        
+        fig_trend.update_layout(height=350)
+        st.plotly_chart(fig_trend, width="stretch")
 
-        # Define good / average / bad zones dynamically from dataset percentiles
-        good_threshold = np.percentile(avg_cost, 33)
-        average_threshold = np.percentile(avg_cost, 66)
-        max_cost = avg_cost.max() * 1.1  # some margin
-
-        background = pd.DataFrame({
-            "y_start": [0, good_threshold, average_threshold],
-            "y_end": [good_threshold, average_threshold, max_cost],
-            "color": ["green", "yellow", "red"]
-        })
-
-        rects = alt.Chart(background).mark_rect(opacity=0.3).encode(
-            y='y_start:Q',
-            y2='y_end:Q',
-            color=alt.Color('color:N', scale=None)
-        )
-
-        # Average cost line
-        line = alt.Chart(avg_data).mark_line(color='blue', size=3).encode(
-            x='age',
-            y='avg_cost'
-        )
-
-        # User predicted point
-        pred_df = pd.DataFrame({"age": [age], "predicted_cost": [prediction]})
-        point = alt.Chart(pred_df).mark_circle(color='black', size=200).encode(
-            x='age',
-            y='predicted_cost'
-        )
-
-        # Label on the point
-        text = alt.Chart(pred_df).mark_text(
-            align='left', baseline='middle', dx=7, dy=-7, color='black', fontSize=14
-        ).encode(
-            x='age',
-            y='predicted_cost',
-            text=alt.Text('predicted_cost:Q', format='$,.0f')
-        )
-
-        final_chart = rects + line + point + text
-
-        st.altair_chart(final_chart.properties(
-            title='💡 Your Predicted Insurance Cost vs Average by Age'
-        ), use_container_width=True)
+    st.success(f"Based on your profile, your estimated annual premium is **${prediction:,.2f}**.")
